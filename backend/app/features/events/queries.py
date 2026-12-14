@@ -1,0 +1,19 @@
+from datetime import date
+
+from fastapi import HTTPException
+from sqlalchemy import or_, select
+
+from app.models import Event, User
+
+
+def involving(user_id: int):
+    return or_(Event.responsible_id == user_id, Event.coorganizers.any(User.id == user_id))
+
+
+def within_period(start: date, end: date, user_id: int | None = None):
+    if end < start:
+        raise HTTPException(status_code=422, detail="Конец периода должен быть не раньше начала")
+    query = select(Event).where(Event.date.between(start, end))
+    if user_id is not None:
+        query = query.where(involving(user_id))
+    return query.order_by(Event.date, Event.start_time, Event.end_time, Event.id)

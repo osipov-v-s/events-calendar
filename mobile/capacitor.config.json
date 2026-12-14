@@ -1,0 +1,15 @@
+{
+  "appId": "org.eventcalendar.app",
+  "appName": "Календарь мероприятий",
+  "webDir": "dist",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "iosScheme": "capacitor"
+  },
+  "plugins": {
+    "FirebaseMessaging": {
+      "presentationOptions": []
+    }
+  }
+}

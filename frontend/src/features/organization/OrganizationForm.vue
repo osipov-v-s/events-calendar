@@ -1,0 +1,101 @@
+<script setup>
+import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import { Upload } from '@lucide/vue'
+import ModalDialog from '../../shared/ModalDialog.vue'
+import { request } from '../../shared/api'
+import { readBase64 } from '../../shared/readBase64'
+import OrganizationBrand from './OrganizationBrand.vue'
+import { DEFAULT_ORGANIZATION_NAME } from './organizationDisplay'
+
+const props = defineProps({ organization: Object })
+const emit = defineEmits(['close', 'saved'])
+const initialName = props.organization?.name || DEFAULT_ORGANIZATION_NAME
+const name = ref(initialName)
+const file = shallowRef(null)
+const preview = ref()
+const removeLogo = ref(false)
+const busy = ref(false)
+const error = ref('')
+const dirty = computed(() => name.value !== initialName || Boolean(file.value) || removeLogo.value)
+const draftOrganization = computed(() => ({ ...props.organization, name: name.value }))
+
+function releasePreview() {
+  if (preview.value) URL.revokeObjectURL(preview.value)
+  preview.value = undefined
+}
+onUnmounted(releasePreview)
+
+function selectLogo(event) {
+  const selected = event.target.files?.[0]
+  event.target.value = ''
+  if (!selected) return
+  if (selected.size > 1024 * 1024) {
+    error.value = 'Размер логотипа должен быть не больше 1 МБ.'
+    return
+  }
+  error.value = ''
+  releasePreview()
+  file.value = selected
+  preview.value = URL.createObjectURL(selected)
+  removeLogo.value = false
+}
+
+function clearLogo() {
+  releasePreview()
+  file.value = null
+  removeLogo.value = Boolean(props.organization?.logo_version)
+  error.value = ''
+}
+
+async function submit() {
+  busy.value = true
+  error.value = ''
+  try {
+    const body = { name: name.value }
+    if (file.value) body.logo = await readBase64(file.value)
+    else if (removeLogo.value) body.logo = null
+    const organization = await request('/organization', { method: 'PUT', body })
+    emit('saved', organization)
+  } catch (failure) {
+    error.value = failure.message || 'Не удалось сохранить настройки организации.'
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <ModalDialog v-slot="{ requestClose }" title="Настройки организации" :busy="busy" :dirty="dirty" @close="$emit('close')">
+    <form class="form-stack" @submit.prevent="submit">
+      <label>
+        Название организации
+        <input v-model.trim="name" maxlength="100" autocomplete="organization" :disabled="busy" required />
+      </label>
+      <div class="organization-logo-field">
+        <span class="field-label">Логотип</span>
+        <div class="brand organization-preview">
+          <OrganizationBrand :organization="draftOrganization" :logo-preview="removeLogo ? '' : preview" />
+        </div>
+        <div class="logo-actions">
+          <label class="button secondary file-picker">
+            <Upload :size="17" /> Выбрать файл
+            <input
+              type="file" accept="image/png,image/jpeg,image/webp" aria-label="Выбрать файл логотипа"
+              :disabled="busy" @change="selectLogo"
+            />
+          </label>
+          <button
+            v-if="file || (organization?.logo_version && !removeLogo)" type="button" class="button secondary"
+            :disabled="busy" @click="clearLogo"
+          >Убрать логотип</button>
+        </div>
+        <p class="field-hint logo-hint">{{ file?.name || 'PNG, JPG или WebP до 1 МБ' }}</p>
+      </div>
+      <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+      <div class="modal-actions">
+        <button type="button" class="button secondary" :disabled="busy" @click="requestClose">Отмена</button>
+        <button class="button primary" :disabled="busy || !dirty">{{ busy ? 'Сохраняем…' : 'Сохранить' }}</button>
+      </div>
+    </form>
+  </ModalDialog>
+</template>
