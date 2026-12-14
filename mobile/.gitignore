@@ -1,2 +1,4 @@
 /android/
 /ios/
+/.android-test/
+/output/

@@ -74,7 +74,7 @@ watch(signedIn, (active) => {
 onMounted(() => {
   void restoreSession()
   void loadSettings()
-  if (__MOBILE__) {
+  if (__MOBILE__ && !__MOBILE_TEST__) {
     void import('./features/notifications/nativePush')
       .then(({ setupPush }) => setupPush({
         open: goToAssignment,

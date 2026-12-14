@@ -3,19 +3,27 @@ import { existsSync } from 'node:fs'
 import { loadEnvFile } from 'node:process'
 import { fileURLToPath } from 'node:url'
 
+const test = process.argv.includes('--test')
 const envFile = fileURLToPath(new URL('./.env', import.meta.url))
-if (existsSync(envFile)) loadEnvFile(envFile)
+if (!test && existsSync(envFile)) loadEnvFile(envFile)
 
 const frontend = new URL('../frontend/', import.meta.url)
 const vite = new URL('node_modules/vite/bin/vite.js', frontend)
 if (!existsSync(vite)) {
-  console.error('Сначала выполните npm ci в папке frontend.')
+  console.error('Vite не установлен. Из корня проекта выполните npm --prefix frontend ci. При ошибке EPERM сначала остановите npm run dev.')
   process.exit(1)
 }
 
-// Vite собирает тот же интерфейс и записывает результат в mobile/dist.
 const result = spawnSync(process.execPath, [
-  fileURLToPath(vite), 'build', '--mode', 'mobile', '--outDir', '../mobile/dist', '--emptyOutDir',
-], { cwd: fileURLToPath(frontend), stdio: 'inherit' })
+  fileURLToPath(vite), 'build',
+  '--configLoader', 'native',
+  '--mode', test ? 'mobile-test' : 'mobile',
+  '--outDir', test ? '../mobile/.android-test/dist' : '../mobile/dist',
+  '--emptyOutDir',
+], {
+  cwd: fileURLToPath(frontend),
+  env: test ? { ...process.env, VITE_API_URL: 'http://localhost:8000/api' } : process.env,
+  stdio: 'inherit',
+})
 if (result.error) throw result.error
 process.exitCode = result.status ?? 1

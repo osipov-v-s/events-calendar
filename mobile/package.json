@@ -10,6 +10,7 @@
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
     "apk": "npm run android:sync && node build-apk.mjs",
+    "apk:test": "node build-apk.mjs --test",
     "ios:init": "cap add ios",
     "ios:sync": "npm run build && cap sync ios",
     "ios:open": "cap open ios"
