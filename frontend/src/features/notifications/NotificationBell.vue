@@ -34,11 +34,12 @@ function closeKeyboard(event) {
 }
 
 async function select(event) {
-  const ids = event ? [event.id] : unread.value.map((item) => item.id)
   menu.value.open = false
   emit('select', event)
+  // Отдельное назначение отмечается при открытии карточки, в том числе по ссылке из push.
+  if (event || !unread.value.length) return
   try {
-    await markAssignmentsRead(ids)
+    await markAssignmentsRead(unread.value.map((item) => item.id))
     await refresh()
   } catch (failure) {
     error.value = failure.message

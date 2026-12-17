@@ -4,6 +4,7 @@ import { loadEnvFile } from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const test = process.argv.includes('--test')
+const online = process.argv.includes('--online')
 const envFile = fileURLToPath(new URL('./.env', import.meta.url))
 if (!test && existsSync(envFile)) loadEnvFile(envFile)
 
@@ -17,8 +18,8 @@ if (!existsSync(vite)) {
 const result = spawnSync(process.execPath, [
   fileURLToPath(vite), 'build',
   '--configLoader', 'native',
-  '--mode', test ? 'mobile-test' : 'mobile',
-  '--outDir', test ? '../mobile/.android-test/dist' : '../mobile/dist',
+  '--mode', test ? 'mobile-test' : online ? 'mobile-online' : 'mobile',
+  '--outDir', test ? '../mobile/.android-test/dist' : online ? '../mobile/.android-online/dist' : '../mobile/dist',
   '--emptyOutDir',
 ], {
   cwd: fileURLToPath(frontend),

@@ -1,12 +1,13 @@
 import os
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
 from html import escape
 from io import BytesIO
 from pathlib import Path
 
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
@@ -15,7 +16,7 @@ from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, 
 
 from app.models import Event, User
 
-TABLE_WIDTHS = [199, 81, 55, 72, 155, 203]
+TABLE_WIDTHS = [157, 76, 57, 78, 141, 176, 80]
 CELL_PADDING = 8
 
 
@@ -31,6 +32,9 @@ def register_fonts() -> None:
         regular, bold = fonts / "DejaVuSans.ttf", fonts / "DejaVuSans-Bold.ttf"
     pdfmetrics.registerFont(TTFont("Calendar", str(regular)))
     pdfmetrics.registerFont(TTFont("CalendarBold", str(bold)))
+    # В системном Arial для Windows нет нужных знаков.
+    marks = regular.with_name("seguisym.ttf") if regular.name == "arial.ttf" else regular
+    pdfmetrics.registerFont(TTFont("CalendarMarks", str(marks)))
 
 
 def add_footer(canvas, document):
@@ -42,7 +46,7 @@ def add_footer(canvas, document):
 
 def coorganizer_cells(coorganizers: Sequence[User], style: ParagraphStyle):
     # Если список длинный, делим его на строки, чтобы сохранить данные мероприятия на каждой странице.
-    width = TABLE_WIDTHS[-1] - 2 * CELL_PADDING
+    width = TABLE_WIDTHS[-2] - 2 * CELL_PADDING
     lines = []
     for member in coorganizers:
         name = escape(member.full_name)
@@ -54,7 +58,7 @@ def coorganizer_cells(coorganizers: Sequence[User], style: ParagraphStyle):
     yield Paragraph("<br/>".join(lines) or "-", style)
 
 
-def render_report(events: Sequence[Event], start: date, end: date, person: User | None = None) -> bytes:
+def render_report(events: Sequence[Event], start: date, end: date, person: User | None = None, *, now: datetime) -> bytes:
     register_fonts()
     output = BytesIO()
     title = "Мероприятия за период" if person is None else "Участие в мероприятиях"
@@ -84,8 +88,10 @@ def render_report(events: Sequence[Event], start: date, end: date, person: User 
     if not events:
         story.append(Paragraph("За выбранный период мероприятий нет.", text))
     else:
+        mark = ParagraphStyle("CalendarMark", parent=text, fontName="CalendarMarks", fontSize=13, leading=15, alignment=TA_CENTER)
+        mark_header = ParagraphStyle("MarkHeader", parent=header, alignment=TA_CENTER)
         columns = ("Мероприятие", "Дата", "Начало", "Окончание", "Ответственный", "Соорганизаторы")
-        rows = [[Paragraph(label, header) for label in columns]]
+        rows = [[Paragraph(label, header) for label in columns] + [Paragraph("Проведено", mark_header)]]
         for event in events:
             values = (
                 event.date.strftime("%d.%m.%Y"),
@@ -93,9 +99,12 @@ def render_report(events: Sequence[Event], start: date, end: date, person: User 
                 escape(event.responsible.full_name),
             )
             title = escape(event.title)
+            status = ""
+            if event.has_started(now):
+                status = '<font color="#15704b">✓</font>' if event.is_held else '<font color="#b92441">✗</font>'
             for index, participants in enumerate(coorganizer_cells(event.coorganizers, text)):
                 label = title if index == 0 else f"{title}<br/>(продолжение)"
-                rows.append([Paragraph(value, text) for value in (label, *values)] + [participants])
+                rows.append([Paragraph(value, text) for value in (label, *values)] + [participants, Paragraph(status, mark)])
         table = LongTable(
             rows, colWidths=TABLE_WIDTHS, repeatRows=1, hAlign="LEFT",
         )

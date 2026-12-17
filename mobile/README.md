@@ -9,7 +9,7 @@ Capacitor упаковывает интерфейс из `../frontend` в Androi
 | `capacitor.config.json` | Идентификатор приложения, настройки WebView и Firebase |
 | `build-web.mjs` | Читает местный `.env` и собирает Vue в `dist` |
 | `build-apk.mjs` | Запускает Gradle для debug APK. Для тестов готовит отдельный Android-проект |
-| `test-android/` | Настройки тестового приложения и доступа к API через USB |
+| `test-android/` | Раздельные настройки Android для локального API через USB и для HTTPS |
 | `android/`, `ios/` | Нативные проекты, которые создают команды `*:init` |
 
 Интерфейс, фильтры и формы остаются в модулях `frontend/src/features`. Клиент FCM находится в `frontend/src/features/notifications/nativePush.js`, очередь и отправка находятся в `backend/app/features/push`.
@@ -40,7 +40,7 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 ```powershell
 $buildRoot = 'D:\calendar-build'
 robocopy .\frontend "$buildRoot\frontend" /E /XD node_modules dist /XF .env ".env.*"
-robocopy .\mobile "$buildRoot\mobile" /E /XD node_modules dist android ios .android-test output /XF .env ".env.*"
+robocopy .\mobile "$buildRoot\mobile" /E /XD node_modules dist android ios .android-test .android-online output /XF .env ".env.*"
 Copy-Item .\mobile\.env.example "$buildRoot\mobile\.env.example"
 Set-Location $buildRoot
 ```
@@ -84,6 +84,16 @@ $adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
 В списке устройств статус должен быть `device`. При `unauthorized` разблокируйте телефон и подтвердите отладку. Если подключено несколько устройств, добавьте `-s СЕРИЙНЫЙ_НОМЕР` после `$adb`. Откройте **«Календарь (тест)»** на телефоне. После переподключения повторите `adb reverse`. Для Compose на порту 8080 используйте `adb reverse tcp:8000 tcp:8080`. [Переадресация через ADB](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server#set_up_reverse_port_forwarding_with_adb)
 
 Если после пересборки на другом компьютере появляется `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, установленные и новые debug APK подписаны разными ключами. Удалите с телефона приложение **«Календарь (тест)»**, затем установите новый файл и войдите снова.
+
+## APK для рабочего сервера без Firebase
+
+Подготовьте SDK и зависимости по шагам 1 и 2. В корне сборки создайте файл `mobile/.env` со строкой `VITE_API_URL=https://calendar.edu-digital.su/api`. Файл не попадает в Git. Если он уже настроен в исходном проекте, скопируйте его в папку `mobile` сборки.
+
+```powershell
+npm.cmd --prefix mobile run apk:online
+```
+
+Установите `mobile/output/calendar-online-debug.apk` на телефон. «Календарь (онлайн)» подключается к API напрямую через Интернет. USB и `adb reverse` для работы не требуются. У приложения отдельный ID `org.eventcalendar.app.online` и своя сессия. В этой сборке работает колокольчик внутри приложения. Для системных push используйте сборку с Firebase.
 
 ## Сборка с HTTPS и Firebase
 

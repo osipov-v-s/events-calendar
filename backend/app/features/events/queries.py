@@ -1,9 +1,14 @@
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from sqlalchemy import or_, select
 
 from app.models import Event, User
+
+
+def calendar_now(request: Request) -> datetime:
+    return datetime.now(ZoneInfo(request.app.state.settings.calendar_timezone))
 
 
 def involving(user_id: int):

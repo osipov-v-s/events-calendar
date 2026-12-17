@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { BellRing, X } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
+import AppHeader from './AppHeader.vue'
 import { canModerate, checking, clearSession, profile, refreshProfile, restoreSession, sessionError } from './features/auth/session'
 import LoginPage from './features/auth/LoginPage.vue'
 import OrganizationBrand from './features/organization/OrganizationBrand.vue'
@@ -18,24 +19,42 @@ const mobilePush = ref(null)
 const pushError = ref('')
 const pushActive = ref(false)
 const ping = ref(null)
+const notice = ref('')
 let pingTimer
+let noticeTimer
+let settingsRequest
 
 async function loadSettings() {
+  settingsRequest?.abort()
+  settingsRequest = new AbortController()
   settingsError.value = ''
   try {
-    settings.value = await request('/calendar/settings', { publicRequest: true })
+    settings.value = await request('/calendar/settings', { publicRequest: true, signal: settingsRequest.signal })
   } catch (error) {
-    settingsError.value = error.message
+    if (error.name !== 'AbortError') settingsError.value = error.message
   }
 }
 
 function updateOrganization(organization) {
+  settingsRequest?.abort()
   settings.value.organization = organization
+  announce('Настройки организации сохранены')
+}
+
+function announce(message) {
+  notice.value = message
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => { notice.value = '' }, 5500)
 }
 
 function goToAssignment(event) {
   dismissPing()
-  router.push({ name: 'calendar', query: { mine: '1', date: event.date, event: event.event_id } })
+  const query = { mine: '1' }
+  if (event) {
+    query.date = event.date
+    query.event = event.event_id ?? event.id
+  } else window.scrollTo({ top: 0 })
+  router.push({ name: 'calendar', query })
 }
 
 function dismissPing() {
@@ -62,14 +81,15 @@ async function signOut() {
   clearSession()
 }
 
-watch([() => profile.value?.id, settings, mobilePush], ([userId, config, native]) => {
+watch([() => profile.value?.id, () => settings.value?.push_enabled, mobilePush], ([userId, pushEnabled, native]) => {
   pushActive.value = false
   pushError.value = ''
-  if (userId != null && config?.push_enabled && native) void enablePush()
+  if (userId != null && pushEnabled && native) void enablePush()
 })
 
 watch(signedIn, (active) => {
-  if (active && !settings.value && settingsError.value) void loadSettings()
+  if (!active) notice.value = ''
+  if (active && (settingsError.value || (settings.value && canModerate(profile.value)))) void loadSettings()
 })
 
 watch(directoryDenied, (denied) => {
@@ -78,6 +98,7 @@ watch(directoryDenied, (denied) => {
 
 function refreshOnFocus() {
   if (profile.value) void refreshProfile().catch(() => {})
+  if (canModerate(profile.value)) void loadSettings()
 }
 
 onMounted(() => {
@@ -102,21 +123,24 @@ onMounted(() => {
   }
 })
 
-onUnmounted(() => window.removeEventListener('focus', refreshOnFocus))
+onUnmounted(() => {
+  clearTimeout(noticeTimer)
+  clearTimeout(pingTimer)
+  window.removeEventListener('focus', refreshOnFocus)
+})
 </script>
 
 <template>
   <template v-if="signedIn && settings && !directoryDenied">
-    <RouterView
-      :key="route.name"
-      :settings="settings"
-      :native-push="Boolean(mobilePush)"
-      :push-active="pushActive"
-      :push-error="pushError"
-      @sign-out="signOut"
-      @enable-push="enablePush()"
-      @organization-saved="updateOrganization"
+    <AppHeader
+      :profile="profile" :settings="settings" :native-push="Boolean(mobilePush)" :push-active="pushActive"
+      @sign-out="signOut" @enable-push="enablePush()" @assignment="goToAssignment"
+      @organization-saved="updateOrganization" @notice="announce"
     />
+    <RouterView :key="route.name" :settings="settings" :push-error="pushError" @notice="announce" />
+    <div v-if="notice" class="notice" role="status">
+      {{ notice }} <button type="button" class="icon-button plain" aria-label="Закрыть сообщение" @click="notice = ''"><X :size="17" /></button>
+    </div>
   </template>
   <template v-else>
     <header class="site-header">

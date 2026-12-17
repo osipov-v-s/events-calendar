@@ -1,21 +1,17 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { Pencil, Search, Trash2, UserPlus } from '@lucide/vue'
-import { useRouter } from 'vue-router'
 import { profile, refreshProfile } from '../auth/session'
-import CalendarHeader from '../calendar/CalendarHeader.vue'
 import DeleteUser from './DeleteUser.vue'
 import UserForm from './UserForm.vue'
 import { displayPhone, roleLabels, useDirectory } from './directory'
 
-defineProps({ settings: Object, nativePush: Boolean, pushActive: Boolean, pushError: String })
-defineEmits(['sign-out', 'enable-push'])
+defineProps({ settings: Object, pushError: String })
+const emit = defineEmits(['notice'])
 
-const router = useRouter()
 const { people, loading, directoryError, loadPeople } = useDirectory()
 const search = ref('')
 const modal = ref(null)
-const notice = ref('')
 const matching = computed(() => {
   const query = search.value.trim().toLocaleLowerCase('ru')
   if (!query) return people.value
@@ -27,23 +23,13 @@ const matching = computed(() => {
   ))
 })
 
-function goToCalendar() {
-  void router.push({ name: profile.value?.role === 'ADMIN' ? 'admin' : 'calendar' })
-}
-
-function followAssignment(event) {
-  const query = event ? { mine: '1', date: event.date, event: event.id } : { mine: '1' }
-  void router.push({ name: 'calendar', query })
-}
-
 function openModal(type, user) {
-  notice.value = ''
   modal.value = { type, user }
 }
 
 async function finish(message, userId) {
   modal.value = null
-  notice.value = message
+  emit('notice', message)
   if (profile.value?.id === userId) await refreshProfile().catch(() => {})
   if (profile.value?.role === 'ADMIN' || profile.value?.role === 'MODERATOR') await loadPeople()
 }
@@ -52,12 +38,6 @@ onMounted(loadPeople)
 </script>
 
 <template>
-  <CalendarHeader
-    :profile="profile" :organization="settings.organization" directory-page
-    :native-push="nativePush" :push-enabled="settings.push_enabled" :push-active="pushActive"
-    @today="goToCalendar" @assignment="followAssignment"
-    @sign-out="$emit('sign-out')" @enable-push="$emit('enable-push')"
-  />
   <main class="shell calendar-main">
     <div class="calendar-title">
       <h1>Пользователи</h1>
@@ -99,7 +79,6 @@ onMounted(loadPeople)
         </ul>
       </template>
     </section>
-    <p v-if="notice" class="state-message" role="status">{{ notice }}</p>
   </main>
   <UserForm
     v-if="modal?.type === 'form'" :user="modal.user" @close="modal = null"

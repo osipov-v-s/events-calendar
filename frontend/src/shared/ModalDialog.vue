@@ -55,6 +55,7 @@ function rememberFormFocus(event) {
     <div class="modal-panel">
       <header class="modal-head">
         <h2 id="modal-title">{{ confirming ? 'Закрыть без сохранения?' : title }}</h2>
+        <slot v-if="!confirming" name="actions" />
         <button ref="closeButton" v-show="!confirming" class="icon-button plain" type="button" aria-label="Закрыть" :disabled="busy" @click="requestClose">
           <X :size="21" />
         </button>

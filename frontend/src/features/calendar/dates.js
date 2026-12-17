@@ -14,12 +14,16 @@ export function validDate(iso) {
   return Number.isFinite(date.valueOf()) && toIso(date) === iso && date.getUTCFullYear() >= 1 && date.getUTCFullYear() < 9999
 }
 
-export function todayIn(timeZone) {
+export function calendarTimeIn(timeZone) {
   const values = new Intl.DateTimeFormat('en-GB', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(new Date())
   const parts = Object.fromEntries(values.map(({ type, value }) => [type, value]))
-  return `${parts.year}-${parts.month}-${parts.day}`
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
+}
+
+export function todayIn(timeZone) {
+  return calendarTimeIn(timeZone).slice(0, 10)
 }
 
 export function addDays(iso, days) {

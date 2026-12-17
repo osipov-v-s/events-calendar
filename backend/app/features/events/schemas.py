@@ -2,7 +2,7 @@ from datetime import date as DateValue
 from datetime import time
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, StrictBool, StringConstraints, model_validator
 
 from app.features.users.schemas import Person
 
@@ -17,6 +17,7 @@ class EventSummary(BaseModel):
     end_time: time
     location: str
     responsible: Person | None
+    is_held: bool
 
 
 class EventDetails(EventSummary):
@@ -46,3 +47,13 @@ class EventCreate(BaseModel):
         if len(self.coorganizer_ids) != len(set(self.coorganizer_ids)):
             raise ValueError("Выберите каждого соорганизатора один раз")
         return self
+
+
+class EventUpdate(EventCreate):
+    # При архивном ответственном можно сохранить прежнее назначение.
+    responsible_id: PositiveInt | None
+
+
+class EventCompletion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    is_held: StrictBool

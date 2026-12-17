@@ -1,5 +1,5 @@
 from datetime import date as DateValue
-from datetime import time
+from datetime import datetime, time
 from uuid import uuid4
 
 from sqlalchemy import CheckConstraint, Column, Date, ForeignKey, String, Table, Text, Time, false
@@ -60,9 +60,17 @@ class Event(Base):
     location: Mapped[str] = mapped_column(String(240))
     responsible_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     description: Mapped[str] = mapped_column(Text, default="")
+    is_held: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     responsible: Mapped[User] = relationship()
     coorganizers: Mapped[list[User]] = relationship(
         secondary=event_coorganizers,
         order_by=lambda: (User.last_name, User.first_name, User.middle_name, User.id),
     )
+
+    def has_started(self, local_now: datetime) -> bool:
+        return (self.date, self.start_time) <= (local_now.date(), local_now.time())
+
+    @property
+    def participant_ids(self) -> set[int]:
+        return {self.responsible_id} | {person.id for person in self.coorganizers}

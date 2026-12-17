@@ -1,27 +1,26 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ChevronDown, Plus, X } from '@lucide/vue'
+import { ChevronDown, Plus } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { request } from '../../shared/api'
 import { canModerate, profile } from '../auth/session'
 import { markAssignmentsRead } from '../notifications/assignments'
-import OrganizationForm from '../organization/OrganizationForm.vue'
-import ReportForm from '../reports/ReportForm.vue'
-import CalendarHeader from './CalendarHeader.vue'
 import DayCard from './DayCard.vue'
 import DeleteEvent from './DeleteEvent.vue'
 import EventDetails from './EventDetails.vue'
 import EventForm from './EventForm.vue'
 import WeekNavigator from './WeekNavigator.vue'
-import { addDays, eventsCount, monday, todayIn, validDate } from './dates'
+import { addDays, calendarTimeIn, eventsCount, monday, validDate } from './dates'
 
-const props = defineProps({ settings: Object, nativePush: Boolean, pushActive: Boolean, pushError: String })
-const emit = defineEmits(['sign-out', 'enable-push', 'organization-saved'])
+const props = defineProps({ settings: Object, pushError: String })
+const emit = defineEmits(['notice'])
 const route = useRoute()
 const router = useRouter()
 const admin = computed(() => profile.value?.role === 'ADMIN')
-const canCreate = computed(() => canModerate(profile.value))
-const today = ref(todayIn(props.settings.timezone))
+const canManageEvents = computed(() => canModerate(profile.value))
+const now = ref(calendarTimeIn(props.settings.timezone))
+const today = computed(() => now.value.slice(0, 10))
+const minEventDate = computed(() => props.settings.organization.block_past_creation ? today.value : undefined)
 const selected = computed(() => validDate(route.query.date) ? route.query.date : today.value)
 const start = computed(() => monday(selected.value))
 const end = computed(() => addDays(start.value, 6))
@@ -32,8 +31,6 @@ const loading = ref(true)
 const error = ref('')
 const revision = ref(0)
 const modal = ref(null)
-const notice = ref('')
-let noticeTimer
 let tick
 let scrollTarget
 
@@ -54,6 +51,14 @@ const visibleDays = computed(() => currentWeek.value && !showPast.value
   ? days.value.filter((day) => day.date >= today.value)
   : days.value,
 )
+
+function canCreateOn(date) {
+  return canManageEvents.value && (!minEventDate.value || date >= minEventDate.value)
+}
+
+function canDeleteOn(date) {
+  return canManageEvents.value && (!props.settings.organization.block_past_deletion || date >= today.value)
+}
 
 async function scrollToDay(date) {
   await nextTick()
@@ -84,6 +89,7 @@ watch([start, end, mine, revision], async ([from, to, filtered], _previous, onCl
 }, { immediate: true })
 
 watch(() => route.query.event, (value) => {
+  if (!value && modal.value?.linked && modal.value.type === 'details') modal.value = null
   if (typeof value !== 'string' || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) return
   const id = Number(value)
   if (!id) return
@@ -94,31 +100,29 @@ watch(() => route.query.event, (value) => {
 }, { immediate: true })
 watch(selected, (date) => { showPast.value = date < today.value }, { immediate: true })
 
-function refreshToday() {
-  today.value = todayIn(props.settings.timezone)
+function refreshTime() {
+  now.value = calendarTimeIn(props.settings.timezone)
 }
 
 function refreshCalendar() {
-  refreshToday()
+  refreshTime()
   if (!modal.value) revision.value++
 }
 
 onMounted(() => {
-  tick = setInterval(refreshToday, 30000)
+  tick = setInterval(refreshTime, 15000)
   window.addEventListener('focus', refreshCalendar)
   window.addEventListener('calendar:assignment', refreshCalendar)
 })
 onUnmounted(() => {
   clearInterval(tick)
-  clearTimeout(noticeTimer)
   window.removeEventListener('focus', refreshCalendar)
   window.removeEventListener('calendar:assignment', refreshCalendar)
 })
 
-function navigate(date, filtered = mine.value, event) {
+function navigate(date, filtered = mine.value) {
   const query = { date }
   if (filtered) query.mine = '1'
-  if (event) query.event = String(event)
   return router.push({ name: route.name, query })
 }
 
@@ -141,63 +145,46 @@ async function goToWeek(date, filtered = mine.value) {
   window.scrollTo({ top: 0 })
 }
 
-async function followAssignment(event) {
-  if (!event) {
-    await goToWeek(today.value, true)
+function closeModal() {
+  if (modal.value?.type === 'edit') {
+    modal.value = { type: 'details', id: modal.value.event.id, linked: modal.value.linked }
     return
   }
-  showPast.value = event.date < today.value
-  await navigate(event.date, true, event.id)
-  if (loading.value) scrollTarget = event.date
-  else await scrollToDay(event.date)
-}
-
-function closeModal() {
   if (modal.value?.linked) {
     const query = { ...route.query }
     delete query.event
     void router.replace({ query })
+    if (loading.value) scrollTarget = selected.value
+    else void scrollToDay(selected.value)
   }
   modal.value = null
 }
 
-function announce(text) {
-  closeModal()
-  notice.value = text
-  clearTimeout(noticeTimer)
-  noticeTimer = setTimeout(() => { notice.value = '' }, 5500)
-}
-
 async function eventSaved(event) {
-  announce('Мероприятие создано')
-  revision.value++
+  emit('notice', modal.value.type === 'edit' ? 'Изменения сохранены' : 'Мероприятие создано')
+  modal.value = null
+  window.dispatchEvent(new Event('calendar:assignment'))
   await selectDay(event.date)
 }
 
 function eventDeleted() {
-  announce('Мероприятие удалено')
-  revision.value++
+  closeModal()
+  emit('notice', 'Мероприятие удалено')
+  // Модератор может удалить событие, которое есть и в его уведомлениях.
+  window.dispatchEvent(new Event('calendar:assignment'))
 }
 
-function organizationSaved(organization) {
-  emit('organization-saved', organization)
-  announce('Настройки организации сохранены')
+function updateCompletion(id, isHeld) {
+  const event = events.value.find((item) => item.id === id)
+  if (event) event.is_held = isHeld
 }
 </script>
 
 <template>
-  <CalendarHeader
-    :profile="profile" :organization="settings.organization"
-    :native-push="nativePush" :push-enabled="settings.push_enabled" :push-active="pushActive"
-    @today="goToWeek(today, false)" @assignment="followAssignment"
-    @report="modal = { type: 'report' }"
-    @settings="modal = { type: 'organization' }"
-    @sign-out="$emit('sign-out')" @enable-push="$emit('enable-push')"
-  />
   <main class="shell calendar-main">
     <div class="calendar-title">
       <h1>Календарь мероприятий</h1>
-      <button v-if="canCreate" type="button" class="button primary create-button" @click="modal = { type: 'create', date: selected }">
+      <button v-if="canCreateOn(selected)" type="button" class="button primary create-button" @click="modal = { type: 'create', date: selected }">
         <Plus :size="20" /> Новое мероприятие
       </button>
     </div>
@@ -222,7 +209,7 @@ function organizationSaved(organization) {
       <div v-else class="day-list">
         <DayCard
           v-for="day in visibleDays" :key="day.date" :day="day" :today="day.date === today" :selected="day.date === selected"
-          :can-create="canCreate" :can-delete="admin" :mine="mine"
+          :can-create="canCreateOn(day.date)" :can-delete="canDeleteOn(day.date)" :mine="mine"
           @add="modal = { type: 'create', date: $event }"
           @open="modal = { type: 'details', id: $event.id, title: $event.title }"
           @remove="modal = { type: 'delete', event: $event }"
@@ -230,12 +217,15 @@ function organizationSaved(organization) {
       </div>
     </div>
   </main>
-  <EventForm v-if="modal?.type === 'create'" :date="modal.date" @close="closeModal" @saved="eventSaved" />
-  <EventDetails v-else-if="modal?.type === 'details'" :key="modal.id" :event-id="modal.id" :event-title="modal.title" @close="closeModal" />
+  <EventForm
+    v-if="modal?.type === 'create' || modal?.type === 'edit'"
+    :event="modal.event" :date="modal.event?.date || modal.date" :min-date="minEventDate" :now="now"
+    :date-locked="modal.type === 'edit' && !canDeleteOn(modal.event.date)"
+    @close="closeModal" @saved="eventSaved"
+  />
+  <EventDetails
+    v-else-if="modal?.type === 'details'" :key="modal.id" :event-id="modal.id" :event-title="modal.title" :now="now"
+    @close="closeModal" @edit="modal = { type: 'edit', event: $event, linked: modal.linked }" @completion="updateCompletion"
+  />
   <DeleteEvent v-else-if="modal?.type === 'delete'" :event="modal.event" @close="closeModal" @deleted="eventDeleted" />
-  <ReportForm v-else-if="modal?.type === 'report'" :start="start" :end="end" @close="closeModal" @saved="announce('Отчёт сформирован')" />
-  <OrganizationForm v-else-if="modal?.type === 'organization'" :organization="settings.organization" @close="closeModal" @saved="organizationSaved" />
-  <div v-if="notice" class="notice" role="status">
-    {{ notice }} <button type="button" class="icon-button plain" aria-label="Закрыть сообщение" @click="notice = ''"><X :size="17" /></button>
-  </div>
 </template>

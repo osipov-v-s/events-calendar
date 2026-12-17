@@ -1,0 +1,12 @@
+{
+  "appId": "org.eventcalendar.app.online",
+  "appName": "Календарь (онлайн)",
+  "webDir": "dist",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https"
+  },
+  "android": {
+    "includePlugins": ["@capacitor/filesystem", "@capacitor/share"]
+  }
+}

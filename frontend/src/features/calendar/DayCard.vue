@@ -1,5 +1,5 @@
 <script setup>
-import { CalendarMinus, ChevronRight, Clock3, MapPin, Plus, Trash2, UserRound } from '@lucide/vue'
+import { CalendarMinus, ChevronRight, CircleCheck, Clock3, MapPin, Plus, Trash2, UserRound } from '@lucide/vue'
 import { dayAndMonth, eventsCount, timeShort, weekday } from './dates'
 
 defineProps({ day: Object, today: Boolean, selected: Boolean, canCreate: Boolean, canDelete: Boolean, mine: Boolean })
@@ -26,7 +26,7 @@ defineEmits(['add', 'open', 'remove'])
         <button type="button" class="event-link" @click="$emit('open', event)">
           <span class="event-time"><Clock3 :size="17" /><span><strong>{{ timeShort(event.start_time) }}</strong><small>до {{ timeShort(event.end_time) }}</small></span></span>
           <span class="event-meta">
-            <strong>{{ event.title }}</strong>
+            <strong>{{ event.title }} <CircleCheck v-if="event.is_held" class="held-icon" :size="16" aria-label="Проведено" /></strong>
             <span class="event-info">
               <span><MapPin :size="15" />{{ event.location }}</span>
               <span v-if="event.responsible"><UserRound :size="15" />{{ event.responsible.full_name }}</span>

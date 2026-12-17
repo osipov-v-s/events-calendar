@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onUnmounted, reactive, ref, shallowRef } from 'vue'
 import { Upload } from '@lucide/vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import { request } from '../../shared/api'
@@ -11,12 +11,18 @@ const props = defineProps({ organization: Object })
 const emit = defineEmits(['close', 'saved'])
 const initialName = props.organization?.name || DEFAULT_ORGANIZATION_NAME
 const name = ref(initialName)
+const initialRestrictions = {
+  block_past_deletion: props.organization?.block_past_deletion ?? false,
+  block_past_creation: props.organization?.block_past_creation ?? false,
+}
+const restrictions = reactive({ ...initialRestrictions })
 const file = shallowRef(null)
 const preview = ref()
 const removeLogo = ref(false)
 const busy = ref(false)
 const error = ref('')
-const dirty = computed(() => name.value !== initialName || Boolean(file.value) || removeLogo.value)
+const dirty = computed(() => name.value !== initialName || Boolean(file.value) || removeLogo.value
+  || Object.keys(initialRestrictions).some((key) => restrictions[key] !== initialRestrictions[key]))
 const draftOrganization = computed(() => ({ ...props.organization, name: name.value }))
 
 function releasePreview() {
@@ -52,6 +58,9 @@ async function submit() {
   error.value = ''
   try {
     const body = { name: name.value }
+    for (const key of Object.keys(initialRestrictions)) {
+      if (restrictions[key] !== initialRestrictions[key]) body[key] = restrictions[key]
+    }
     if (file.value) body.logo = await readBase64(file.value)
     else if (removeLogo.value) body.logo = null
     const organization = await request('/organization', { method: 'PUT', body })
@@ -91,6 +100,18 @@ async function submit() {
         </div>
         <p class="field-hint logo-hint">{{ file?.name || 'PNG, JPG или WebP до 1 МБ' }}</p>
       </div>
+      <fieldset class="event-restrictions" :disabled="busy">
+        <legend>Работа с событиями</legend>
+        <label>
+          <input v-model="restrictions.block_past_deletion" type="checkbox" />
+          Запретить удалять мероприятия за прошедшие дни
+        </label>
+        <label>
+          <input v-model="restrictions.block_past_creation" type="checkbox" />
+          Запретить создавать мероприятия в прошедшие дни
+        </label>
+        <p class="field-hint">Ограничения действуют для администратора и модераторов.</p>
+      </fieldset>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <div class="modal-actions">
         <button type="button" class="button secondary" :disabled="busy" @click="requestClose">Отмена</button>

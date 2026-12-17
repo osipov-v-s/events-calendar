@@ -1,14 +1,20 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
-import { CalendarDays, Clock3, MapPin, UserRound, UsersRound } from '@lucide/vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { CalendarDays, Clock3, MapPin, Pencil, UserRound, UsersRound } from '@lucide/vue'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import { request } from '../../shared/api'
+import { canModerate, profile } from '../auth/session'
 import { dateLong, timeShort } from './dates'
 
-const props = defineProps({ eventId: Number, eventTitle: String })
-defineEmits(['close'])
+const props = defineProps({ eventId: Number, eventTitle: String, now: String })
+const emit = defineEmits(['close', 'edit', 'completion'])
 const event = ref(null)
 const error = ref('')
+const busy = ref(false)
+const saveError = ref('')
+const canEdit = computed(() => canModerate(profile.value))
+const canMark = computed(() => canEdit.value || profile.value?.id === event.value?.responsible?.id)
+const started = computed(() => event.value && props.now >= `${event.value.date}T${timeShort(event.value.start_time)}`)
 const controller = new AbortController()
 
 onMounted(async () => {
@@ -19,10 +25,33 @@ onMounted(async () => {
   }
 })
 onUnmounted(() => controller.abort())
+
+async function changeCompletion(input) {
+  busy.value = true
+  saveError.value = ''
+  try {
+    const result = await request(`/events/${props.eventId}/completion`, {
+      method: 'PUT', body: { is_held: input.checked },
+    })
+    event.value.is_held = result.is_held
+    emit('completion', props.eventId, result.is_held)
+  } catch (failure) {
+    input.checked = event.value.is_held
+    saveError.value = failure.message
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
-  <ModalDialog :title="event?.title || eventTitle || 'Мероприятие'" @close="$emit('close')">
+  <ModalDialog :title="event?.title || eventTitle || 'Мероприятие'" :busy="busy" @close="$emit('close')">
+    <template #actions>
+      <button v-if="event && canEdit" class="icon-button edit-event" type="button" title="Редактировать мероприятие"
+        aria-label="Редактировать мероприятие" :disabled="busy" @click="$emit('edit', event)">
+        <Pencil :size="18" />
+      </button>
+    </template>
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
     <p v-else-if="!event" class="muted" role="status">Загружаем мероприятие…</p>
     <template v-else>
@@ -38,6 +67,13 @@ onUnmounted(() => controller.abort())
         </div>
       </dl>
       <section class="detail-description"><h3>Описание</h3><p>{{ event.description || 'Описание не добавлено' }}</p></section>
+      <label v-if="started && canMark" class="completion-control">
+        <input type="checkbox" :checked="event.is_held" :disabled="busy" @change="changeCompletion($event.target)" />
+        Мероприятие проведено
+        <span v-if="busy" class="field-hint" role="status">Сохраняем…</span>
+      </label>
+      <p v-else-if="started" class="completion-status">{{ event.is_held ? 'Мероприятие проведено' : 'Мероприятие не проведено' }}</p>
+      <p v-if="saveError" class="form-error" role="alert">{{ saveError }}</p>
     </template>
   </ModalDialog>
 </template>

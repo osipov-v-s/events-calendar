@@ -2,43 +2,29 @@ from hashlib import sha256
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, StringConstraints
+from pydantic import StringConstraints
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.orm import Session
 
 from app.database import Database
 from app.features.auth.session import require_admin
 from app.features.organization.logo import MAX_LOGO_BASE64_LENGTH, normalize_logo
 from app.features.organization.models import OrganizationSettings
+from app.features.organization.settings import SETTINGS_ID, EventRestrictions, OrganizationView, get_organization
 
 router = APIRouter(prefix="/organization", tags=["organization"])
-SETTINGS_ID = 1
 
 
-class OrganizationView(BaseModel):
-    name: str = "Календарь мероприятий"
-    logo_version: str | None = None
-
-
-class OrganizationUpdate(BaseModel):
+class OrganizationUpdate(EventRestrictions):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
     logo: Annotated[str, StringConstraints(min_length=1, max_length=MAX_LOGO_BASE64_LENGTH)] | None = None
 
 
-def get_organization(db: Session) -> OrganizationView:
-    row = db.execute(
-        select(OrganizationSettings.name, OrganizationSettings.logo_version).where(
-            OrganizationSettings.id == SETTINGS_ID,
-        ),
-    ).mappings().one_or_none()
-    return OrganizationView(**row) if row is not None else OrganizationView()
-
-
 @router.put("", response_model=OrganizationView, dependencies=[Depends(require_admin)])
 def save_organization(data: OrganizationUpdate, db: Database) -> OrganizationView:
-    values = {"name": data.name}
+    # Старые версии приложения присылают только название и логотип.
+    values = data.model_dump(exclude_unset=True, exclude={"logo"})
     # Пропущенное поле сохраняет логотип, явное null убирает его.
     if "logo" in data.model_fields_set:
         try:

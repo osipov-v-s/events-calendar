@@ -4,8 +4,8 @@ from socket import create_connection
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy import URL, create_engine, event
-from sqlalchemy.engine import Engine
+from sqlalchemy import URL, create_engine, event, inspect
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
 from app.config import Settings
@@ -15,6 +15,15 @@ logger = logging.getLogger("uvicorn.error")
 
 class Base(DeclarativeBase):
     pass
+
+
+def add_missing_columns(connection: Connection, table: str, definitions: dict[str, str]) -> None:
+    # Имена и определения столбцов задаются только в миграциях приложения.
+    existing = {column["name"] for column in inspect(connection).get_columns(table)}
+    if_not_exists = " IF NOT EXISTS" if connection.dialect.name == "postgresql" else ""
+    for name, definition in definitions.items():
+        if name not in existing:
+            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN{if_not_exists} {name} {definition}")
 
 
 def create_database_engine(settings: Settings) -> Engine:

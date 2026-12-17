@@ -12,8 +12,11 @@ from app.config import Settings
 from app.database import Base, Database, create_database_engine
 from app.features.auth import routes as auth
 from app.features.events import routes as events
+from app.features.events.migration import upgrade_events
 from app.features.notifications import routes as notifications
 from app.features.organization import routes as organization
+from app.features.organization.migration import upgrade_organization
+from app.features.organization.settings import get_organization
 from app.features.push import routes as push
 from app.features.push.queue import initialize_sender, run_worker
 from app.features.reports import routes as reports
@@ -38,6 +41,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     connection.exec_driver_sql("BEGIN IMMEDIATE")
                 Base.metadata.create_all(connection)
                 upgrade_users(connection)
+                upgrade_events(connection)
+                upgrade_organization(connection)
             app.state.sessions = sessionmaker(bind=engine, expire_on_commit=False)
             app.state.database = engine.dialect.name
             logger.info("База данных календаря: %s", app.state.database)
@@ -78,7 +83,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "timezone": settings.calendar_timezone,
             "push_enabled": request.app.state.push_enabled,
-            "organization": organization.get_organization(db),
+            "organization": get_organization(db),
         }
 
     for feature in (auth, users, events, notifications, reports, push, organization):
