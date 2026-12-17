@@ -3,11 +3,10 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ChevronDown, Plus, X } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { request } from '../../shared/api'
-import { profile } from '../auth/session'
+import { canModerate, profile } from '../auth/session'
 import { markAssignmentsRead } from '../notifications/assignments'
 import OrganizationForm from '../organization/OrganizationForm.vue'
 import ReportForm from '../reports/ReportForm.vue'
-import UserForm from '../users/UserForm.vue'
 import CalendarHeader from './CalendarHeader.vue'
 import DayCard from './DayCard.vue'
 import DeleteEvent from './DeleteEvent.vue'
@@ -21,6 +20,7 @@ const emit = defineEmits(['sign-out', 'enable-push', 'organization-saved'])
 const route = useRoute()
 const router = useRouter()
 const admin = computed(() => profile.value?.role === 'ADMIN')
+const canCreate = computed(() => canModerate(profile.value))
 const today = ref(todayIn(props.settings.timezone))
 const selected = computed(() => validDate(route.query.date) ? route.query.date : today.value)
 const start = computed(() => monday(selected.value))
@@ -190,14 +190,14 @@ function organizationSaved(organization) {
     :profile="profile" :organization="settings.organization"
     :native-push="nativePush" :push-enabled="settings.push_enabled" :push-active="pushActive"
     @today="goToWeek(today, false)" @assignment="followAssignment"
-    @add-user="modal = { type: 'user' }" @report="modal = { type: 'report' }"
+    @report="modal = { type: 'report' }"
     @settings="modal = { type: 'organization' }"
     @sign-out="$emit('sign-out')" @enable-push="$emit('enable-push')"
   />
   <main class="shell calendar-main">
     <div class="calendar-title">
       <h1>Календарь мероприятий</h1>
-      <button v-if="admin" type="button" class="button primary create-button" @click="modal = { type: 'create', date: selected }">
+      <button v-if="canCreate" type="button" class="button primary create-button" @click="modal = { type: 'create', date: selected }">
         <Plus :size="20" /> Новое мероприятие
       </button>
     </div>
@@ -222,7 +222,7 @@ function organizationSaved(organization) {
       <div v-else class="day-list">
         <DayCard
           v-for="day in visibleDays" :key="day.date" :day="day" :today="day.date === today" :selected="day.date === selected"
-          :admin="admin" :mine="mine"
+          :can-create="canCreate" :can-delete="admin" :mine="mine"
           @add="modal = { type: 'create', date: $event }"
           @open="modal = { type: 'details', id: $event.id, title: $event.title }"
           @remove="modal = { type: 'delete', event: $event }"
@@ -233,7 +233,6 @@ function organizationSaved(organization) {
   <EventForm v-if="modal?.type === 'create'" :date="modal.date" @close="closeModal" @saved="eventSaved" />
   <EventDetails v-else-if="modal?.type === 'details'" :key="modal.id" :event-id="modal.id" :event-title="modal.title" @close="closeModal" />
   <DeleteEvent v-else-if="modal?.type === 'delete'" :event="modal.event" @close="closeModal" @deleted="eventDeleted" />
-  <UserForm v-else-if="modal?.type === 'user'" @close="closeModal" @saved="announce('Пользователь добавлен')" />
   <ReportForm v-else-if="modal?.type === 'report'" :start="start" :end="end" @close="closeModal" @saved="announce('Отчёт сформирован')" />
   <OrganizationForm v-else-if="modal?.type === 'organization'" :organization="settings.organization" @close="closeModal" @saved="organizationSaved" />
   <div v-if="notice" class="notice" role="status">

@@ -301,11 +301,11 @@ summary::-webkit-details-marker { display: none; }
   .brand-mark { width: 34px; height: 34px; border-radius: 9px; }
   .brand-mark svg { width: 19px; height: 19px; }
   .header-actions { gap: 4px; }
-  .header-actions > .header-action { min-height: 39px; padding-inline: 6px; font-size: 11px; white-space: normal; text-align: left; }
+  .header-actions > .header-action { min-height: 39px; gap: 4px; padding-inline: 3px; font-size: 11px; white-space: normal; text-align: left; }
   .header-actions > .header-action span { max-width: 90px; }
   .header-action svg { width: 16px; }
   .calendar-header:has(.header-action) .header-row { padding-block: 9px; align-content: center; }
-  .calendar-header:has(.header-action) .header-actions { width: 100%; justify-content: flex-start; border-top: 1px solid var(--line); padding-top: 3px; }
+  .calendar-header:has(.header-action) .header-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; border-top: 1px solid var(--line); padding-top: 3px; }
   .calendar-header:has(.header-action) .logout-button { margin-left: auto; }
   .header-actions .icon-button { width: 39px; min-height: 39px; }
   .notification-panel { right: -41px; }

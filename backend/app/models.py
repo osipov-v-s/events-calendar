@@ -1,10 +1,12 @@
 from datetime import date as DateValue
 from datetime import time
+from uuid import uuid4
 
-from sqlalchemy import CheckConstraint, Column, Date, ForeignKey, String, Table, Text, Time
+from sqlalchemy import CheckConstraint, Column, Date, ForeignKey, String, Table, Text, Time, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.roles import UserRole
 
 
 event_coorganizers = Table(
@@ -24,12 +26,19 @@ notification_reads = Table(
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("role IN ('USER', 'MODERATOR')", name="user_role"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     last_name: Mapped[str] = mapped_column(String(80))
     first_name: Mapped[str] = mapped_column(String(80))
     middle_name: Mapped[str] = mapped_column(String(80), default="")
     phone: Mapped[str] = mapped_column(String(12), unique=True)
+    role: Mapped[UserRole] = mapped_column(String(9), default="USER", server_default="USER")
+    is_deleted: Mapped[bool] = mapped_column(default=False, server_default=false())
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    session_version: Mapped[str] = mapped_column(
+        String(32), default=lambda: uuid4().hex, server_default="",
+    )
 
     @property
     def full_name(self) -> str:

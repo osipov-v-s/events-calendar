@@ -5,6 +5,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from app.config import BACKEND_DIR, LOCAL_ENV, Settings
 from app.database import create_database_engine
+from app.features.users.migration import upgrade_users
 from app.models import User
 
 DEMO_DATABASE = Path("data/demo.sqlite3")
@@ -35,7 +36,9 @@ def main() -> None:
     engine = create_database_engine(settings)
     try:
         with engine.begin() as connection:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
             User.__table__.create(connection, checkfirst=True)
+            upgrade_users(connection)
             connection.execute(insert(User).values(DEMO_USERS).on_conflict_do_nothing(index_elements=[User.phone]))
     finally:
         engine.dispose()

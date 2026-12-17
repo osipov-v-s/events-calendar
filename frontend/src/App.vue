@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { BellRing, X } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
-import { checking, clearSession, profile, restoreSession, sessionError } from './features/auth/session'
+import { canModerate, checking, clearSession, profile, refreshProfile, restoreSession, sessionError } from './features/auth/session'
 import LoginPage from './features/auth/LoginPage.vue'
 import OrganizationBrand from './features/organization/OrganizationBrand.vue'
 import { request } from './shared/api'
@@ -10,7 +10,8 @@ import { request } from './shared/api'
 const route = useRoute()
 const router = useRouter()
 const adminRoute = computed(() => route.name === 'admin')
-const signedIn = computed(() => profile.value?.role === (adminRoute.value ? 'ADMIN' : 'USER'))
+const signedIn = computed(() => Boolean(profile.value) && (!adminRoute.value || profile.value.role === 'ADMIN'))
+const directoryDenied = computed(() => route.name === 'users' && signedIn.value && !canModerate(profile.value))
 const settings = ref(null)
 const settingsError = ref('')
 const mobilePush = ref(null)
@@ -43,7 +44,7 @@ function dismissPing() {
 }
 
 async function enablePush(prompt = true) {
-  if (!mobilePush.value || profile.value?.role !== 'USER' || !settings.value?.push_enabled) return
+  if (!mobilePush.value || profile.value?.id == null || !settings.value?.push_enabled) return
   pushError.value = ''
   try {
     pushActive.value = await mobilePush.value.enable(prompt)
@@ -61,17 +62,26 @@ async function signOut() {
   clearSession()
 }
 
-watch([profile, settings, mobilePush], ([person, config, native]) => {
+watch([() => profile.value?.id, settings, mobilePush], ([userId, config, native]) => {
   pushActive.value = false
   pushError.value = ''
-  if (person?.role === 'USER' && config?.push_enabled && native) void enablePush()
+  if (userId != null && config?.push_enabled && native) void enablePush()
 })
 
 watch(signedIn, (active) => {
   if (active && !settings.value && settingsError.value) void loadSettings()
 })
 
+watch(directoryDenied, (denied) => {
+  if (denied) void router.replace({ name: 'calendar' })
+})
+
+function refreshOnFocus() {
+  if (profile.value) void refreshProfile().catch(() => {})
+}
+
 onMounted(() => {
+  window.addEventListener('focus', refreshOnFocus)
   void restoreSession()
   void loadSettings()
   if (__MOBILE__ && !__MOBILE_TEST__) {
@@ -79,22 +89,24 @@ onMounted(() => {
       .then(({ setupPush }) => setupPush({
         open: goToAssignment,
         notify(event) {
-          if (profile.value?.role !== 'USER') return
+          if (profile.value?.id == null) return
           window.dispatchEvent(new Event('calendar:assignment'))
           dismissPing()
           ping.value = event
           pingTimer = setTimeout(dismissPing, 9000)
         },
-        isUser: () => profile.value?.role === 'USER',
+        isUser: () => profile.value?.id != null,
       }))
       .then((native) => { mobilePush.value = native })
       .catch(() => { pushError.value = 'Мобильные уведомления недоступны в этой сборке.' })
   }
 })
+
+onUnmounted(() => window.removeEventListener('focus', refreshOnFocus))
 </script>
 
 <template>
-  <template v-if="signedIn && settings">
+  <template v-if="signedIn && settings && !directoryDenied">
     <RouterView
       :key="route.name"
       :settings="settings"

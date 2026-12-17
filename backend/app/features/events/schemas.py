@@ -16,7 +16,7 @@ class EventSummary(BaseModel):
     start_time: time
     end_time: time
     location: str
-    responsible: Person
+    responsible: Person | None
 
 
 class EventDetails(EventSummary):

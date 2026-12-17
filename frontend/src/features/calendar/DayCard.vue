@@ -2,7 +2,7 @@
 import { CalendarMinus, ChevronRight, Clock3, MapPin, Plus, Trash2, UserRound } from '@lucide/vue'
 import { dayAndMonth, eventsCount, timeShort, weekday } from './dates'
 
-defineProps({ day: Object, today: Boolean, selected: Boolean, admin: Boolean, mine: Boolean })
+defineProps({ day: Object, today: Boolean, selected: Boolean, canCreate: Boolean, canDelete: Boolean, mine: Boolean })
 defineEmits(['add', 'open', 'remove'])
 </script>
 
@@ -16,7 +16,7 @@ defineEmits(['add', 'open', 'remove'])
       <div class="day-actions">
         <span class="event-count">{{ eventsCount(day.events.length) }}</span>
         <button
-          v-if="admin" type="button" class="icon-button add-button"
+          v-if="canCreate" type="button" class="icon-button add-button"
           :aria-label="`Добавить мероприятие на ${dayAndMonth(day.date)}`" @click="$emit('add', day.date)"
         ><Plus :size="20" /></button>
       </div>
@@ -29,13 +29,13 @@ defineEmits(['add', 'open', 'remove'])
             <strong>{{ event.title }}</strong>
             <span class="event-info">
               <span><MapPin :size="15" />{{ event.location }}</span>
-              <span><UserRound :size="15" />{{ event.responsible.full_name }}</span>
+              <span v-if="event.responsible"><UserRound :size="15" />{{ event.responsible.full_name }}</span>
             </span>
           </span>
           <ChevronRight :size="18" class="event-chevron" />
         </button>
         <button
-          v-if="admin" type="button" class="icon-button plain delete-button"
+          v-if="canDelete" type="button" class="icon-button plain delete-button"
           :aria-label="`Удалить «${event.title}»`" @click="$emit('remove', event)"
         ><Trash2 :size="17" /></button>
       </li>

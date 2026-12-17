@@ -3,6 +3,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
+from app.roles import UserRole
+
 
 def normalize_phone(value: str) -> str:
     if not re.fullmatch(r"[+0-9()\s-]+", value):
@@ -21,11 +23,20 @@ Phone = Annotated[str, StringConstraints(strip_whitespace=True, max_length=32), 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
-class UserCreate(BaseModel):
+class UserFields(BaseModel):
     last_name: Name
     first_name: Name
     middle_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     phone: Phone
+    password: Annotated[str, StringConstraints(min_length=6, max_length=256)] | None = None
+
+
+class UserCreate(UserFields):
+    role: UserRole = "USER"
+
+
+class UserUpdate(UserFields):
+    role: UserRole
 
 
 class Person(BaseModel):
@@ -37,3 +48,10 @@ class Person(BaseModel):
 
 class DirectoryPerson(Person):
     phone: str
+
+
+class ManagedUser(DirectoryPerson):
+    last_name: str
+    first_name: str
+    middle_name: str
+    role: UserRole

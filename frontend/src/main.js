@@ -10,6 +10,7 @@ const router = createRouter({
   routes: [
     { path: '/', name: 'calendar', component: CalendarPage },
     { path: '/admin', name: 'admin', component: CalendarPage },
+    { path: '/users', name: 'users', component: () => import('./features/users/UsersPage.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

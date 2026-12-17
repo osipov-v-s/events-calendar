@@ -30,7 +30,7 @@ onUnmounted(() => controller.abort())
         <div><dt><CalendarDays :size="18" />Дата</dt><dd>{{ dateLong(event.date) }}</dd></div>
         <div><dt><Clock3 :size="18" />Время</dt><dd>{{ timeShort(event.start_time) }}–{{ timeShort(event.end_time) }}</dd></div>
         <div><dt><MapPin :size="18" />Место</dt><dd>{{ event.location }}</dd></div>
-        <div><dt><UserRound :size="18" />Ответственный</dt><dd>{{ event.responsible.full_name }}</dd></div>
+        <div v-if="event.responsible"><dt><UserRound :size="18" />Ответственный</dt><dd>{{ event.responsible.full_name }}</dd></div>
         <div>
           <dt><UsersRound :size="18" />Соорганизаторы</dt>
           <dd v-if="!event.coorganizers.length">Не указаны</dd>

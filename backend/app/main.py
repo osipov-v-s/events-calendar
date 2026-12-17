@@ -18,6 +18,7 @@ from app.features.push import routes as push
 from app.features.push.queue import initialize_sender, run_worker
 from app.features.reports import routes as reports
 from app.features.users import routes as users
+from app.features.users.migration import upgrade_users
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -31,7 +32,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         stop = asyncio.Event()
         worker = None
         try:
-            Base.metadata.create_all(engine)
+            with engine.begin() as connection:
+                if engine.dialect.name == "sqlite":
+                    # Проверка схемы и изменение столбцов идут в одной транзакции.
+                    connection.exec_driver_sql("BEGIN IMMEDIATE")
+                Base.metadata.create_all(connection)
+                upgrade_users(connection)
             app.state.sessions = sessionmaker(bind=engine, expire_on_commit=False)
             app.state.database = engine.dialect.name
             logger.info("База данных календаря: %s", app.state.database)

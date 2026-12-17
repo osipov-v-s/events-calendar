@@ -1,10 +1,11 @@
 <script setup>
-import { BellRing, FileText, LogOut, Settings, UserPlus, UserRound } from '@lucide/vue'
+import { BellRing, CalendarDays, FileText, LogOut, Settings, UserRound, Users } from '@lucide/vue'
+import { canModerate } from '../auth/session'
 import NotificationBell from '../notifications/NotificationBell.vue'
 import OrganizationBrand from '../organization/OrganizationBrand.vue'
 
-defineProps({ profile: Object, organization: Object, nativePush: Boolean, pushEnabled: Boolean, pushActive: Boolean })
-defineEmits(['today', 'add-user', 'report', 'settings', 'sign-out', 'assignment', 'enable-push'])
+defineProps({ profile: Object, organization: Object, nativePush: Boolean, pushEnabled: Boolean, pushActive: Boolean, directoryPage: Boolean })
+defineEmits(['today', 'report', 'settings', 'sign-out', 'assignment', 'enable-push'])
 </script>
 
 <template>
@@ -14,14 +15,19 @@ defineEmits(['today', 'add-user', 'report', 'settings', 'sign-out', 'assignment'
         <OrganizationBrand :organization="organization" />
       </button>
       <div class="header-actions">
-        <template v-if="profile.role === 'ADMIN'">
-          <button type="button" class="button header-action" @click="$emit('add-user')"><UserPlus :size="18" /> <span>Добавить пользователя</span></button>
+        <RouterLink v-if="directoryPage" class="button header-action" :to="{ name: profile.role === 'ADMIN' ? 'admin' : 'calendar' }">
+          <CalendarDays :size="18" /> <span>Календарь</span>
+        </RouterLink>
+        <RouterLink v-else-if="canModerate(profile)" class="button header-action" :to="{ name: 'users' }">
+          <Users :size="18" /> <span>Пользователи</span>
+        </RouterLink>
+        <template v-if="profile.role === 'ADMIN' && !directoryPage">
           <button type="button" class="button header-action" @click="$emit('report')"><FileText :size="18" /> <span>Отчётность</span></button>
           <button type="button" class="icon-button plain" aria-label="Настройки организации" title="Настройки организации" @click="$emit('settings')">
             <Settings :size="19" />
           </button>
         </template>
-        <template v-else>
+        <template v-if="profile.id != null">
           <button
             v-if="nativePush && pushEnabled && !pushActive" type="button" class="icon-button"
             aria-label="Подключить уведомления на телефоне" title="Подключить уведомления на телефоне"

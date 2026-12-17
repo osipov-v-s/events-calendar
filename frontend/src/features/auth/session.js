@@ -6,6 +6,10 @@ const profile = ref(null)
 const checking = ref(false)
 const sessionError = ref('')
 
+function canModerate(person) {
+  return person?.role === 'MODERATOR' || person?.role === 'ADMIN'
+}
+
 function clearSession() {
   localStorage.removeItem(storageKey)
   setApiSession('', clearSession)
@@ -19,11 +23,22 @@ async function restoreSession() {
   sessionError.value = ''
   setApiSession(token, clearSession)
   try {
-    profile.value = await request('/auth/me')
+    await refreshProfile()
   } catch (error) {
     if (error.status !== 401) sessionError.value = error.message
   } finally {
     checking.value = false
+  }
+}
+
+async function refreshProfile() {
+  const token = localStorage.getItem(storageKey)
+  if (!token) return
+  const person = await request('/auth/me')
+  if (token !== localStorage.getItem(storageKey)) return
+  const previous = profile.value
+  if (!previous || previous.id !== person.id || previous.role !== person.role || previous.full_name !== person.full_name) {
+    profile.value = person
   }
 }
 
@@ -35,4 +50,4 @@ async function signIn(type, credentials) {
   sessionError.value = ''
 }
 
-export { checking, clearSession, profile, restoreSession, sessionError, signIn }
+export { canModerate, checking, clearSession, profile, refreshProfile, restoreSession, sessionError, signIn }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, CalendarDays, LockKeyhole } from '@lucide/vue'
 import PhoneField from '../../shared/PhoneField.vue'
 import { signIn } from './session'
@@ -10,15 +10,29 @@ const login = ref('')
 const password = ref('')
 const error = ref('')
 const busy = ref(false)
+const needsPassword = ref(false)
+const moderatorPasswordField = ref(null)
 const heading = computed(() => props.admin ? 'Вход для администратора' : 'Вход в календарь')
+
+watch(phone, () => {
+  needsPassword.value = false
+  password.value = ''
+  error.value = ''
+})
 
 async function submit() {
   error.value = ''
   busy.value = true
   try {
     if (props.admin) await signIn('admin', { login: login.value, password: password.value })
-    else await signIn('phone', { phone: phone.value })
+    else await signIn('phone', { phone: phone.value, password: needsPassword.value ? password.value : undefined })
   } catch (failure) {
+    if (!props.admin && failure.status === 403) {
+      needsPassword.value = true
+      await nextTick()
+      moderatorPasswordField.value?.focus()
+      return
+    }
     error.value = failure.message
   } finally {
     busy.value = false
@@ -38,7 +52,12 @@ async function submit() {
             <label>Логин<input v-model.trim="login" autocomplete="username" maxlength="100" required /></label>
             <label>Пароль<input v-model="password" type="password" autocomplete="current-password" maxlength="256" required /></label>
           </template>
-          <label v-else>Номер телефона<PhoneField v-model="phone" /></label>
+          <template v-else>
+            <label>Номер телефона<PhoneField v-model="phone" /></label>
+            <label v-if="needsPassword">Пароль модератора
+              <input ref="moderatorPasswordField" v-model="password" type="password" autocomplete="current-password" maxlength="256" required />
+            </label>
+          </template>
           <p v-if="error" role="alert" class="form-error">{{ error }}</p>
           <button class="button primary login-button" :disabled="busy">{{ busy ? 'Входим…' : 'Войти' }}<ArrowRight :size="19" /></button>
         </form>
