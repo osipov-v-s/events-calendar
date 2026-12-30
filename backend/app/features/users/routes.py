@@ -6,6 +6,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database import Database
 from app.features.auth.session import require_moderator_or_admin
+from app.features.events.birthdays import sync_birthdays
+from app.features.events.queries import calendar_now
 from app.features.push.models import PushDelivery, PushDevice
 from app.features.users.schemas import ManagedUser, UserCreate, UserUpdate
 from app.models import User
@@ -32,8 +34,10 @@ def revoke_access(db: Database, user: User) -> None:
     db.execute(delete(PushDelivery).where(PushDelivery.user_id == user.id))
 
 
-def commit_user(db: Database, phone: str, user_id: int | None = None) -> None:
+def commit_user(db: Database, request: Request, phone: str, user_id: int | None = None) -> None:
     try:
+        db.flush()
+        sync_birthdays(db, calendar_now(request).date())
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -57,7 +61,7 @@ def moderator_password(data: UserCreate | UserUpdate, request: Request, current:
 def create_user(data: UserCreate, db: Database, request: Request):
     user = User(**data.model_dump(exclude={"password"}), password_hash=moderator_password(data, request))
     db.add(user)
-    commit_user(db, data.phone)
+    commit_user(db, request, data.phone)
     return user
 
 
@@ -65,21 +69,24 @@ def create_user(data: UserCreate, db: Database, request: Request):
 def update_user(user_id: int, data: UserUpdate, db: Database, request: Request):
     user = get_user_or_404(db, user_id)
     password_hash = moderator_password(data, request, user.password_hash)
-    if user.phone != data.phone or (data.role == "MODERATOR" and (user.role != data.role or data.password is not None)):
+    if user.phone != data.phone or (
+        data.role == "MODERATOR" and (user.role != data.role or data.password is not None)
+    ):
         # Старый вход по телефону не должен наследовать новые права или получать push.
         revoke_access(db, user)
-    for field, value in data.model_dump(exclude={"password"}).items():
+    for field, value in data.model_dump(exclude={"password"}, exclude_unset=True).items():
         setattr(user, field, value)
     user.password_hash = password_hash
-    commit_user(db, data.phone, user_id)
+    commit_user(db, request, data.phone, user_id)
     return user
 
 
 @router.delete("/{user_id}", status_code=204)
-def delete_user(user_id: int, db: Database):
+def delete_user(user_id: int, db: Database, request: Request):
     user = get_user_or_404(db, user_id)
     # Сохраняем исходные назначения и связи с мероприятиями для отчётов.
     user.is_deleted = True
     revoke_access(db, user)
+    sync_birthdays(db, calendar_now(request).date())
     db.commit()
     return Response(status_code=204)

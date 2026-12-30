@@ -12,7 +12,11 @@ def calendar_now(request: Request) -> datetime:
 
 
 def involving(user_id: int):
-    return or_(Event.responsible_id == user_id, Event.coorganizers.any(User.id == user_id))
+    return or_(
+        (Event.responsible_id == user_id) & ~Event.no_lead,
+        Event.extra_leads.any(User.id == user_id),
+        Event.coorganizers.any(User.id == user_id),
+    )
 
 
 def within_period(start: date, end: date, user_id: int | None = None):

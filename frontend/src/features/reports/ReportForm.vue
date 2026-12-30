@@ -4,7 +4,7 @@ import { Download } from '@lucide/vue'
 import { displayPhone, useDirectory } from '../users/directory'
 import ModalDialog from '../../shared/ModalDialog.vue'
 import { request } from '../../shared/api'
-import { savePdf } from './download'
+import { saveFile } from './download'
 
 const props = defineProps({ start: String, end: String })
 const emit = defineEmits(['close', 'saved'])
@@ -27,7 +27,7 @@ async function submit() {
     const params = new URLSearchParams({ start: report.start, end: report.end })
     if (report.type === 'person') params.set('user_id', report.userId)
     const pdf = await request(`/reports/events.pdf?${params}`, { blob: true })
-    await savePdf(pdf, `events-${report.start}-${report.end}.pdf`)
+    await saveFile(pdf, `events-${report.start}-${report.end}.pdf`)
     emit('saved')
   } catch (failure) {
     error.value = failure.message || 'Не удалось сохранить PDF.'

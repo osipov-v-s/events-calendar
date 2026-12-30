@@ -8,3 +8,4 @@ dist/
 *.local
 backend/secrets/
 backend/data/
+/calendar-before-update*.dump

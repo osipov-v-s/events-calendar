@@ -41,7 +41,7 @@ onMounted(loadPeople)
   <main class="shell calendar-main">
     <div class="calendar-title">
       <h1>Пользователи</h1>
-      <button type="button" class="button primary create-button" @click="openModal('form')">
+      <button type="button" class="button primary create-button staff-action" @click="openModal('form')">
         <UserPlus :size="19" /> Добавить пользователя
       </button>
     </div>
@@ -68,10 +68,10 @@ onMounted(loadPeople)
             <span class="directory-phone">{{ displayPhone(person.phone) }}</span>
             <span class="directory-role" :class="{ 'moderator-role': person.role === 'MODERATOR' }">{{ roleLabels[person.role] }}</span>
             <div class="directory-actions">
-              <button type="button" class="icon-button" :aria-label="`Редактировать ${person.full_name}`" title="Редактировать" @click="openModal('form', person)">
+              <button type="button" class="icon-button staff-action" :aria-label="`Редактировать ${person.full_name}`" title="Редактировать" @click="openModal('form', person)">
                 <Pencil :size="17" />
               </button>
-              <button type="button" class="icon-button delete-button" :aria-label="`Удалить ${person.full_name}`" title="Удалить" @click="openModal('delete', person)">
+              <button type="button" class="icon-button delete-button staff-action" :aria-label="`Удалить ${person.full_name}`" title="Удалить" @click="openModal('delete', person)">
                 <Trash2 :size="17" />
               </button>
             </div>

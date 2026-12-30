@@ -1,21 +1,34 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
-import { ArrowRight, Bell, CalendarDays } from '@lucide/vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { ArrowRight, Bell, BookOpen, CalendarDays } from '@lucide/vue'
+import { request } from '../../shared/api'
 import { dateLong } from '../calendar/dates'
 import { listAssignments, markAssignmentsRead } from './assignments'
 
 const emit = defineEmits(['select'])
 const unread = ref([])
+const reviews = ref([])
+const count = computed(() => unread.value.length + reviews.value.length)
+let lastEvents = 0
 const error = ref('')
 const menu = ref()
 let timer
 let controller
 
-async function refresh() {
+async function refresh(event) {
+  if (document.hidden) return
   controller?.abort()
   controller = new AbortController()
   try {
-    unread.value = await listAssignments(controller.signal)
+    const { signal } = controller
+    if (event || Date.now() - lastEvents >= 60000) {
+      unread.value = await listAssignments(signal)
+      lastEvents = Date.now()
+    }
+    reviews.value = await request('/journal/notifications', { signal }).catch((err) => {
+      if (err.status === 404) return []
+      throw err
+    })
     error.value = ''
   } catch (failure) {
     if (failure.name !== 'AbortError') error.value = failure.message
@@ -40,6 +53,7 @@ async function select(event) {
   if (event || !unread.value.length) return
   try {
     await markAssignmentsRead(unread.value.map((item) => item.id))
+    lastEvents = 0
     await refresh()
   } catch (failure) {
     error.value = failure.message
@@ -48,7 +62,8 @@ async function select(event) {
 
 onMounted(() => {
   void refresh()
-  timer = setInterval(refresh, 60000)
+  timer = setInterval(refresh, 5000)
+  window.addEventListener('journal:read', refresh)
   window.addEventListener('focus', refresh)
   window.addEventListener('calendar:assignment', refresh)
   document.addEventListener('pointerdown', closeOutside)
@@ -57,6 +72,7 @@ onMounted(() => {
 onUnmounted(() => {
   controller?.abort()
   clearInterval(timer)
+  window.removeEventListener('journal:read', refresh)
   window.removeEventListener('focus', refresh)
   window.removeEventListener('calendar:assignment', refresh)
   document.removeEventListener('pointerdown', closeOutside)
@@ -66,23 +82,47 @@ onUnmounted(() => {
 
 <template>
   <details ref="menu" class="notification-menu">
-    <summary class="icon-button bell-button" :class="{ 'bell-new': unread.length }" aria-label="Уведомления">
+    <summary class="icon-button bell-button" :class="{ 'bell-new': count }" aria-label="Уведомления">
       <Bell :size="21" />
-      <span v-if="unread.length" class="badge" :aria-label="`Новых уведомлений: ${unread.length}`">{{ unread.length > 99 ? '99+' : unread.length }}</span>
+      <span v-if="count" class="badge" :aria-label="`Новых уведомлений: ${count}`">{{
+        count > 99 ? '99+' : count
+      }}</span>
     </summary>
-    <section class="notification-panel" aria-label="Назначения на мероприятия">
+    <section class="notification-panel" aria-label="Уведомления">
       <h2>Уведомления</h2>
-      <p v-if="error" class="form-error" role="alert">{{ error }} <button class="text-button" @click="refresh">Повторить</button></p>
-      <p v-else-if="!unread.length" class="muted">Новых назначений нет</p>
+      <p v-if="error" class="form-error" role="alert">
+        {{ error }} <button class="text-button" @click="refresh">Повторить</button>
+      </p>
+      <p v-else-if="!count" class="muted">Новых уведомлений нет</p>
       <ul v-else class="notification-list">
-        <li v-for="item in unread" :key="item.id">
+        <li v-for="review in reviews" :key="'r' + review.id">
+          <RouterLink
+            :to="{
+              path: '/journal/' + review.program_id,
+              query: { tab: 'control', group: review.schedule_id || undefined },
+            }"
+            @click="menu.open = false"
+          >
+            <BookOpen :size="18" />
+            <span
+              ><strong>Замечание · {{ review.title }}</strong
+              ><small>{{ review.author }} · {{ review.text }}</small></span
+            >
+          </RouterLink>
+        </li>
+        <li v-for="item in unread" :key="item.id + String(item.daily)">
           <button type="button" @click="select(item)">
             <CalendarDays :size="18" />
-            <span><strong>{{ item.title }}</strong><small>{{ dateLong(item.date) }}</small></span>
+            <span
+              ><strong>{{ item.daily ? 'Сегодня · ' : '' }}{{ item.title }}</strong
+              ><small>{{ dateLong(item.date) }}</small></span
+            >
           </button>
         </li>
       </ul>
-      <button type="button" class="notification-all" @click="select(null)">Мои мероприятия <ArrowRight :size="17" /></button>
+      <button type="button" class="notification-all" @click="select(null)">
+        Мои мероприятия <ArrowRight :size="17" />
+      </button>
     </section>
   </details>
 </template>

@@ -7,7 +7,7 @@ import { readBase64 } from '../../shared/readBase64'
 import OrganizationBrand from './OrganizationBrand.vue'
 import { DEFAULT_ORGANIZATION_NAME } from './organizationDisplay'
 
-const props = defineProps({ organization: Object })
+const props = defineProps({ organization: Object, rules: Boolean })
 const emit = defineEmits(['close', 'saved'])
 const initialName = props.organization?.name || DEFAULT_ORGANIZATION_NAME
 const name = ref(initialName)
@@ -21,8 +21,13 @@ const preview = ref()
 const removeLogo = ref(false)
 const busy = ref(false)
 const error = ref('')
-const dirty = computed(() => name.value !== initialName || Boolean(file.value) || removeLogo.value
-  || Object.keys(initialRestrictions).some((key) => restrictions[key] !== initialRestrictions[key]))
+const dirty = computed(
+  () =>
+    name.value !== initialName ||
+    Boolean(file.value) ||
+    removeLogo.value ||
+    Object.keys(initialRestrictions).some((key) => restrictions[key] !== initialRestrictions[key]),
+)
 const draftOrganization = computed(() => ({ ...props.organization, name: name.value }))
 
 function releasePreview() {
@@ -74,33 +79,49 @@ async function submit() {
 </script>
 
 <template>
-  <ModalDialog v-slot="{ requestClose }" title="Настройки организации" :busy="busy" :dirty="dirty" @close="$emit('close')">
+  <ModalDialog
+    v-slot="{ requestClose }"
+    :title="rules ? 'Работа с событиями' : 'Настройки организации'"
+    :busy="busy"
+    :dirty="dirty"
+    @close="$emit('close')"
+  >
     <form class="form-stack" @submit.prevent="submit">
-      <label>
-        Название организации
-        <input v-model.trim="name" maxlength="100" autocomplete="organization" :disabled="busy" required />
-      </label>
-      <div class="organization-logo-field">
-        <span class="field-label">Логотип</span>
-        <div class="brand organization-preview">
-          <OrganizationBrand :organization="draftOrganization" :logo-preview="removeLogo ? '' : preview" />
+      <template v-if="!rules"
+        ><label>
+          Название организации
+          <input v-model.trim="name" maxlength="100" autocomplete="organization" :disabled="busy" required />
+        </label>
+        <div class="organization-logo-field">
+          <span class="field-label">Логотип</span>
+          <div class="brand organization-preview">
+            <OrganizationBrand :organization="draftOrganization" :logo-preview="removeLogo ? '' : preview" />
+          </div>
+          <div class="logo-actions">
+            <label class="button secondary file-picker">
+              <Upload :size="17" /> Выбрать файл
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="Выбрать файл логотипа"
+                :disabled="busy"
+                @change="selectLogo"
+              />
+            </label>
+            <button
+              v-if="file || (organization?.logo_version && !removeLogo)"
+              type="button"
+              class="button secondary"
+              :disabled="busy"
+              @click="clearLogo"
+            >
+              Убрать логотип
+            </button>
+          </div>
+          <p class="field-hint logo-hint">{{ file?.name || 'PNG, JPG или WebP до 1 МБ' }}</p>
         </div>
-        <div class="logo-actions">
-          <label class="button secondary file-picker">
-            <Upload :size="17" /> Выбрать файл
-            <input
-              type="file" accept="image/png,image/jpeg,image/webp" aria-label="Выбрать файл логотипа"
-              :disabled="busy" @change="selectLogo"
-            />
-          </label>
-          <button
-            v-if="file || (organization?.logo_version && !removeLogo)" type="button" class="button secondary"
-            :disabled="busy" @click="clearLogo"
-          >Убрать логотип</button>
-        </div>
-        <p class="field-hint logo-hint">{{ file?.name || 'PNG, JPG или WebP до 1 МБ' }}</p>
-      </div>
-      <fieldset class="event-restrictions" :disabled="busy">
+      </template>
+      <fieldset v-else class="event-restrictions" :disabled="busy">
         <legend>Работа с событиями</legend>
         <label>
           <input v-model="restrictions.block_past_deletion" type="checkbox" />

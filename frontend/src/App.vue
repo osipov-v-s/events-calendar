@@ -137,7 +137,7 @@ onUnmounted(() => {
       @sign-out="signOut" @enable-push="enablePush()" @assignment="goToAssignment"
       @organization-saved="updateOrganization" @notice="announce"
     />
-    <RouterView :key="route.name" :settings="settings" :push-error="pushError" @notice="announce" />
+    <RouterView :key="route.name === 'journal' ? route.path : route.name" :settings="settings" :push-error="pushError" @notice="announce" />
     <div v-if="notice" class="notice" role="status">
       {{ notice }} <button type="button" class="icon-button plain" aria-label="Закрыть сообщение" @click="notice = ''"><X :size="17" /></button>
     </div>

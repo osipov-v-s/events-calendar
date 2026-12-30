@@ -20,13 +20,14 @@ export async function request(path, { method = 'GET', body, signal, publicReques
   const currentSession = session
   const headers = {}
   if (!publicRequest && currentSession.token) headers.Authorization = `Bearer ${currentSession.token}`
-  if (body != null) headers['Content-Type'] = 'application/json'
+  const file = body instanceof Blob
+  if (body != null) headers['Content-Type'] = file ? 'application/octet-stream' : 'application/json'
 
   let response
   try {
     response = await fetch(apiUrl(path), {
       method, headers, signal, cache: 'no-store',
-      body: body == null ? undefined : JSON.stringify(body),
+      body: file ? body : body == null ? undefined : JSON.stringify(body),
     })
   } catch (error) {
     if (error.name === 'AbortError') throw error

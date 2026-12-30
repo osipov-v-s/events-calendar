@@ -20,5 +20,6 @@ class PushDelivery(Base):
     token: Mapped[str] = mapped_column(ForeignKey("push_devices.token", ondelete="CASCADE"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    daily: Mapped[bool] = mapped_column(default=False)
     attempts: Mapped[int] = mapped_column(default=0)
     next_attempt: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
